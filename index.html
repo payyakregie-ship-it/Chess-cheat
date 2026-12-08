@@ -51,10 +51,12 @@ select{width:100%}.status{border-radius:10px;padding:12px;background:#222a33}.be
   <option>1320</option><option>1400</option><option>1500</option><option>1600</option><option>1700</option><option>1800</option><option>1900</option><option>2000</option><option>2100</option><option>2200</option><option>2300</option><option>2400</option><option>2500</option><option>2600</option><option>2700</option><option>2800</option><option selected>2850</option>
  </select></div>
  <div class="field"><label for="depth">Analysis depth</label><select id="depth"><option value="10">Quick</option><option value="15" selected>Normal</option><option value="20">Deep</option><option value="24">Very deep</option></select></div>
+ <div class="field"><label for="mateLimit">Checkmate target</label><select id="mateLimit"><option value="1">Mate in 1 move</option><option value="2">Mate in 2 moves</option><option value="3">Mate in 3 moves</option><option value="5" selected>Mate in 5 moves</option><option value="10">Mate in 10 moves</option><option value="20">Fastest checkmate</option></select><button id="findMate">Find checkmate</button></div>
+ <div class="status"><div class="muted">Checkmate search</div><div id="mateResult">Choose a target and search.</div><div id="mateLine" class="muted"></div></div>
  <div class="status"><div class="muted" id="turn">White to move</div><div class="best" id="best">Waiting…</div><div id="bestLine" class="muted">Best move will appear here.</div></div>
  <div><div class="muted">Position evaluation</div><div class="eval" id="evaluation">—</div></div>
  <div><div class="muted" style="margin-bottom:7px">Top candidate moves</div><div class="candidates" id="candidates"><div class="candidate"><span>Waiting for analysis</span><span>—</span></div></div></div>
- <div class="note">Tap a piece, then tap a highlighted square to move it. You can move either color yourself. The selected ELO controls the engine's playing strength; the board remains a legal chess game. Engine analysis runs in your browser and needs an internet connection to load.</div>
+ <div class="note">Tap a piece, then tap a highlighted square to move it. You can move either color yourself. The selected ELO controls the engine's playing strength. Checkmate search looks for a forced mate within the selected limit, including 5 moves. The board allows legal chess moves only. Engine analysis runs in your browser and needs an internet connection to load.</div>
  <div class="note">Use this as a study and game-review tool. Follow the rules of any live chess game or competition you play in.</div>
 </aside>
 </main>
@@ -63,7 +65,7 @@ select{width:100%}.status{border-radius:10px;padding:12px;background:#222a33}.be
  const game = new Chess();
  const glyph={w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}};
  const board=document.getElementById('board'), engineState=document.getElementById('engineState');
- let selected=null, flipped=false, lastMove=null, worker=null, engineReady=false, searchId=0, latestFen='';
+ let selected=null, flipped=false, lastMove=null, worker=null, engineReady=false, searchId=0, latestFen='', mateSearchActive=false, mateSearchFound=false;
  const files='abcdefgh';
  function squareName(r,c){return files[c]+(8-r)}
  function render(){
@@ -104,12 +106,14 @@ select{width:100%}.status{border-radius:10px;padding:12px;background:#222a33}.be
   if(msg==='readyok'){analyze();return;}
   if(msg.startsWith('info ')){
    const m=msg.match(/depth (\d+).*?score (cp|mate) (-?\d+).*? pv (.+)/);
-   if(m){const depth=+m[1],type=m[2],score=+m[3],pv=m[4].trim().split(/\s+/);if(depth>=8&&latestFen===game.fen()){const whiteScore=game.turn()==='w'?score:-score;document.getElementById('evaluation').textContent=type==='mate'?'Mate '+(game.turn()==='w'?score:-score):(whiteScore/100).toFixed(2)+' (White perspective)';if(pv.length){document.getElementById('best').textContent=pv[0];document.getElementById('bestLine').textContent='Line: '+pv.slice(0,8).join(' ');}}}
+   if(m){const depth=+m[1],type=m[2],score=+m[3],pv=m[4].trim().split(/\s+/);if(latestFen===game.fen()){if(mateSearchActive&&type==='mate'&&score>0){mateSearchFound=true;document.getElementById('mateResult').textContent='Forced checkmate found: mate in '+score+' move'+(score===1?'':'s')+'!';document.getElementById('mateLine').textContent=uciLineToSan(latestFen,pv);}if(depth>=8&&!mateSearchActive){const whiteScore=game.turn()==='w'?score:-score;document.getElementById('evaluation').textContent=type==='mate'?'Mate '+(game.turn()==='w'?score:-score):(whiteScore/100).toFixed(2)+' (White perspective)';if(pv.length){document.getElementById('best').textContent=pv[0];document.getElementById('bestLine').textContent='Line: '+pv.slice(0,8).join(' ');}}}}
   }
   if(msg.startsWith('bestmove ')){
-   const move=msg.split(/\s+/)[1];if(move&&move!=='(none)'&&latestFen===game.fen()){document.getElementById('best').textContent=move;document.getElementById('bestLine').textContent='Recommended move for '+(game.turn()==='w'?'White':'Black');}
+   const move=msg.split(/\s+/)[1];if(mateSearchActive&&latestFen===game.fen()){if(!mateSearchFound){document.getElementById('mateResult').textContent='No forced checkmate found within this limit.';document.getElementById('mateLine').textContent='Try a higher move limit or a different position.';}mateSearchActive=false;}if(move&&move!=='(none)'&&latestFen===game.fen()&&!mateSearchActive){document.getElementById('best').textContent=move;document.getElementById('bestLine').textContent='Recommended move for '+(game.turn()==='w'?'White':'Black');}
   }
  }
+ function uciLineToSan(fen,moves){try{const temp=new Chess(fen),out=[];for(const u of moves){if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))break;const move=temp.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});if(!move)break;out.push(move.san);}return out.length?'Line: '+out.join(' '):'The engine found a mating line.';}catch(e){return 'The engine found a mating line.';}}
+ function findMate(){if(!worker||!engineReady){document.getElementById('mateResult').textContent='Engine is still loading.';return;}if(game.isGameOver()){document.getElementById('mateResult').textContent='This game has already ended.';document.getElementById('mateLine').textContent='';return;}const limit=+document.getElementById('mateLimit').value;latestFen=game.fen();mateSearchActive=true;mateSearchFound=false;searchId++;worker.postMessage('stop');worker.postMessage('position fen '+latestFen);worker.postMessage('setoption name UCI_LimitStrength value true');worker.postMessage('setoption name UCI_Elo value '+(+document.getElementById('elo').value));worker.postMessage('setoption name Skill Level value '+Math.max(0,Math.min(20,Math.round((+document.getElementById('elo').value-800)/100))));document.getElementById('mateResult').textContent='Searching for a forced mate…';document.getElementById('mateLine').textContent='Searching up to '+(limit===20?'the engine’s fastest available mate':limit+' move'+(limit===1?'':'s'))+'.';worker.postMessage('go mate '+limit);}
  function analyze(){
   if(!worker||!engineReady){document.getElementById('best').textContent='Loading engine…';return;}
   if(game.isGameOver()){document.getElementById('best').textContent='Game over';document.getElementById('bestLine').textContent='No legal moves remain.';return;}
@@ -126,7 +130,8 @@ select{width:100%}.status{border-radius:10px;padding:12px;background:#222a33}.be
  document.getElementById('undo').onclick=()=>{game.undo();lastMove=null;selected=null;render();analyze();};
  document.getElementById('reset').onclick=()=>{game.reset();lastMove=null;selected=null;render();analyze();};
  document.getElementById('flip').onclick=()=>{flipped=!flipped;render();};
- document.getElementById('analyze').onclick=analyze;
+ document.getElementById('analyze').onclick=()=>{mateSearchActive=false;analyze();};
+ document.getElementById('findMate').onclick=findMate;
  document.getElementById('elo').onchange=analyze;
  document.getElementById('depth').onchange=analyze;
  document.getElementById('loadFen').onclick=()=>{const ok=game.load(document.getElementById('fen').value.trim());if(ok){lastMove=null;selected=null;render();analyze();}else alert('That FEN position is not valid.');};
