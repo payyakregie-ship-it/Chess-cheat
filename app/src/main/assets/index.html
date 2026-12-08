@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Chess Cheat — Analysis Board</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/1.4.0/chess.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#101216;--panel:#1a1e25;--muted:#9ba5b4;--accent:#64d8a5;--line:#2b323d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f3f5f7;font:15px system-ui,Arial,sans-serif}
+header{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:19px;margin:0;letter-spacing:.08em}header small{color:var(--muted)}
+main{max-width:1180px;margin:24px auto;padding:0 16px;display:grid;grid-template-columns:minmax(280px, min(58vw,680px)) minmax(280px,1fr);gap:22px;align-items:start}
+.board-wrap{width:100%;background:var(--panel);padding:10px;border-radius:14px;box-shadow:0 12px 40px #0005}
+#board{display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;border-radius:5px;overflow:hidden;touch-action:manipulation}
+.square{border:0;border-radius:0;display:grid;place-items:center;position:relative;padding:0;min-width:0;aspect-ratio:1;font-family:"Segoe UI Symbol","Noto Sans Symbols 2",serif;font-size:clamp(24px,6.2vw,64px);line-height:1;cursor:pointer;color:#17191d}
+.light{background:#eee4cf}.dark{background:#78946b}.square.black-piece{color:#17191d;text-shadow:0 1px 1px #fff6}.square.white-piece{color:#fff;text-shadow:0 1px 2px #17191d}
+.square.selected{box-shadow:inset 0 0 0 5px #f4d35e}.square.last{background-image:linear-gradient(#f3d35c66,#f3d35c66)}
+.square.target:after{content:"";width:24%;height:24%;border-radius:50%;background:#163b2c99;position:absolute}
+.square.capture:after{content:"";position:absolute;inset:4px;border:5px solid #163b2c99;border-radius:50%}
+.coord{position:absolute;font:10px system-ui;left:4px;top:2px;opacity:.75}
+.controls{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+button,select,input{font:inherit;color:#f3f5f7;background:#252c36;border:1px solid #394351;border-radius:8px;padding:9px 12px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:not-allowed}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px;display:grid;gap:14px}
+.panel h2{margin:0;font-size:16px}.muted{color:var(--muted)}.field{display:grid;gap:6px}.field label{color:var(--muted);font-size:13px}
+select{width:100%}.status{border-radius:10px;padding:12px;background:#222a33}.best{font-size:24px;color:var(--accent);font-weight:700}.eval{font-variant-numeric:tabular-nums;font-weight:700}
+.candidates{display:grid;gap:7px}.candidate{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;background:#222a33;border-radius:8px}
+#moves{max-height:220px;overflow:auto;line-height:1.8;color:#d9e0e8;word-break:break-word}
+#fen{width:100%;font-size:12px}
+.note{font-size:12px;color:var(--muted);line-height:1.5}
+@media(max-width:760px){main{grid-template-columns:1fr;max-width:560px;margin:14px auto;gap:14px}.board-wrap{padding:6px}.square{font-size:clamp(30px,10vw,54px)}header{padding:12px 15px}}
+</style>
+</head>
+<body>
+<header><div><h1>♟ CHESS ANALYSIS</h1><small>Move pieces • Choose engine strength • Find the best continuation</small></div><small id="engineState">Starting engine…</small></header>
+<main>
+<section>
+ <div class="board-wrap"><div id="board" aria-label="Chess board"></div></div>
+ <div class="controls">
+  <button id="undo">↶ Undo</button><button id="reset">⟲ New game</button><button id="flip">⇅ Flip board</button><button id="analyze">Analyze position</button>
+ </div>
+ <div class="panel" style="margin-top:12px">
+  <h2>Move list</h2><div id="moves" class="muted">No moves yet.</div>
+  <label class="field"><span class="muted">FEN position (paste a position)</span><input id="fen" placeholder="Paste FEN here"><button id="loadFen">Load FEN</button></label>
+ </div>
+</section>
+<aside class="panel">
+ <h2>Engine settings</h2>
+ <div class="field"><label for="elo">Engine playing strength (ELO)</label>
+ <select id="elo">
+  <option>1320</option><option>1400</option><option>1500</option><option>1600</option><option>1700</option><option>1800</option><option>1900</option><option>2000</option><option>2100</option><option>2200</option><option>2300</option><option>2400</option><option>2500</option><option>2600</option><option>2700</option><option>2800</option><option selected>2850</option>
+ </select></div>
+ <div class="field"><label for="depth">Analysis depth</label><select id="depth"><option value="10">Quick</option><option value="15" selected>Normal</option><option value="20">Deep</option><option value="24">Very deep</option></select></div>
+ <div class="field"><label for="mateLimit">Checkmate target</label><select id="mateLimit"><option value="1">Mate in 1 move</option><option value="2">Mate in 2 moves</option><option value="3">Mate in 3 moves</option><option value="5" selected>Mate in 5 moves</option><option value="10">Mate in 10 moves</option><option value="20">Fastest checkmate</option></select><button id="findMate">Find checkmate</button></div>
+ <div class="status"><div class="muted">Checkmate search</div><div id="mateResult">Choose a target and search.</div><div id="mateLine" class="muted"></div></div>
+ <div class="status"><div class="muted" id="turn">White to move</div><div class="best" id="best">Waiting…</div><div id="bestLine" class="muted">Best move will appear here.</div></div>
+ <div><div class="muted">Position evaluation</div><div class="eval" id="evaluation">—</div></div>
+ <div><div class="muted" style="margin-bottom:7px">Top candidate moves</div><div class="candidates" id="candidates"><div class="candidate"><span>Waiting for analysis</span><span>—</span></div></div></div>
+ <div class="note">Tap a piece, then tap a highlighted square to move it. You can move either color yourself. The selected ELO controls the engine's playing strength. Checkmate search looks for a forced mate within the selected limit, including 5 moves. The board allows legal chess moves only. Engine analysis runs in your browser and needs an internet connection to load.</div>
+ <div class="note">Use this as a study and game-review tool. Follow the rules of any live chess game or competition you play in.</div>
+</aside>
+</main>
+<script>
+(() => {
+ const game = new Chess();
+ const glyph={w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}};
+ const board=document.getElementById('board'), engineState=document.getElementById('engineState');
+ let selected=null, flipped=false, lastMove=null, worker=null, engineReady=false, searchId=0, latestFen='', mateSearchActive=false, mateSearchFound=false;
+ const files='abcdefgh';
+ function squareName(r,c){return files[c]+(8-r)}
+ function render(){
+  board.innerHTML='';
+  for(let vr=0;vr<8;vr++)for(let vc=0;vc<8;vc++){
+   const r=flipped?7-vr:vr,c=flipped?7-vc:vc,sq=squareName(r,c),p=game.get(sq),b=document.createElement('button');
+   b.className='square '+((r+c)%2?'dark':'light')+(p?(p.color==='w'?' white-piece':' black-piece'):'');
+   if(selected===sq)b.classList.add('selected');
+   if(lastMove&&(lastMove.from===sq||lastMove.to===sq))b.classList.add('last');
+   if(selected&&game.moves({square:selected,verbose:true}).some(m=>m.to===sq))b.classList.add(p?'capture':'target');
+   b.innerHTML=(c===0?'<span class="coord">'+(8-r)+'</span>':'')+(r===7?'<span class="coord" style="left:auto;right:4px;top:auto;bottom:2px">'+files[c]+'</span>':'')+(p?glyph[p.color][p.type]:'');
+   b.addEventListener('click',()=>tap(sq));board.appendChild(b);
+  }
+  document.getElementById('turn').textContent=game.isGameOver()?'Game over':(game.turn()==='w'?'White':'Black')+' to move';
+  document.getElementById('moves').textContent=game.history().length?game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join('  '):'No moves yet.';
+  document.getElementById('fen').value=game.fen();
+ }
+ function tap(sq){
+  const piece=game.get(sq);
+  if(selected){
+   const result=game.move({from:selected,to:sq,promotion:'q'});
+   if(result){lastMove={from:result.from,to:result.to};selected=null;render();analyze();return;}
+  }
+  selected=piece?sq:null;render();
+ }
+ function startEngine(){
+  try{
+   const src='https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+   const blob=new Blob(["importScripts('"+src+"');"],{type:'application/javascript'});
+   worker=new Worker(URL.createObjectURL(blob));
+   worker.onmessage=e=>handleEngine(String(e.data));
+   worker.onerror=()=>{engineState.textContent='Engine failed to load';};
+   worker.postMessage('uci');
+  }catch(e){engineState.textContent='Engine unavailable';}
+ }
+ function handleEngine(msg){
+  if(msg==='uciok'){engineReady=true;engineState.textContent='Engine ready';worker.postMessage('isready');return;}
+  if(msg==='readyok'){analyze();return;}
+  if(msg.startsWith('info ')){
+   const m=msg.match(/depth (\d+).*?score (cp|mate) (-?\d+).*? pv (.+)/);
+   if(m){const depth=+m[1],type=m[2],score=+m[3],pv=m[4].trim().split(/\s+/);if(latestFen===game.fen()){if(mateSearchActive&&type==='mate'&&score>0){mateSearchFound=true;document.getElementById('mateResult').textContent='Forced checkmate found: mate in '+score+' move'+(score===1?'':'s')+'!';document.getElementById('mateLine').textContent=uciLineToSan(latestFen,pv);}if(depth>=8&&!mateSearchActive){const whiteScore=game.turn()==='w'?score:-score;document.getElementById('evaluation').textContent=type==='mate'?'Mate '+(game.turn()==='w'?score:-score):(whiteScore/100).toFixed(2)+' (White perspective)';if(pv.length){document.getElementById('best').textContent=pv[0];document.getElementById('bestLine').textContent='Line: '+pv.slice(0,8).join(' ');}}}}
+  }
+  if(msg.startsWith('bestmove ')){
+   const move=msg.split(/\s+/)[1];if(mateSearchActive&&latestFen===game.fen()){if(!mateSearchFound){document.getElementById('mateResult').textContent='No forced checkmate found within this limit.';document.getElementById('mateLine').textContent='Try a higher move limit or a different position.';}mateSearchActive=false;}if(move&&move!=='(none)'&&latestFen===game.fen()&&!mateSearchActive){document.getElementById('best').textContent=move;document.getElementById('bestLine').textContent='Recommended move for '+(game.turn()==='w'?'White':'Black');}
+  }
+ }
+ function uciLineToSan(fen,moves){try{const temp=new Chess(fen),out=[];for(const u of moves){if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))break;const move=temp.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});if(!move)break;out.push(move.san);}return out.length?'Line: '+out.join(' '):'The engine found a mating line.';}catch(e){return 'The engine found a mating line.';}}
+ function findMate(){if(!worker||!engineReady){document.getElementById('mateResult').textContent='Engine is still loading.';return;}if(game.isGameOver()){document.getElementById('mateResult').textContent='This game has already ended.';document.getElementById('mateLine').textContent='';return;}const limit=+document.getElementById('mateLimit').value;latestFen=game.fen();mateSearchActive=true;mateSearchFound=false;searchId++;worker.postMessage('stop');worker.postMessage('position fen '+latestFen);worker.postMessage('setoption name UCI_LimitStrength value true');worker.postMessage('setoption name UCI_Elo value '+(+document.getElementById('elo').value));worker.postMessage('setoption name Skill Level value '+Math.max(0,Math.min(20,Math.round((+document.getElementById('elo').value-800)/100))));document.getElementById('mateResult').textContent='Searching for a forced mate…';document.getElementById('mateLine').textContent='Searching up to '+(limit===20?'the engine’s fastest available mate':limit+' move'+(limit===1?'':'s'))+'.';worker.postMessage('go mate '+limit);}
+ function analyze(){
+  if(!worker||!engineReady){document.getElementById('best').textContent='Loading engine…';return;}
+  if(game.isGameOver()){document.getElementById('best').textContent='Game over';document.getElementById('bestLine').textContent='No legal moves remain.';return;}
+  latestFen=game.fen();searchId++;worker.postMessage('stop');worker.postMessage('position fen '+latestFen);
+  const elo=+document.getElementById('elo').value;
+  worker.postMessage('setoption name UCI_LimitStrength value true');
+  worker.postMessage('setoption name UCI_Elo value '+elo);
+  worker.postMessage('setoption name Skill Level value '+Math.max(0,Math.min(20,Math.round((elo-800)/100))));
+  worker.postMessage('go depth '+document.getElementById('depth').value);
+  document.getElementById('best').textContent='Thinking…';
+  document.getElementById('bestLine').textContent='Analyzing the current side to move.';
+  document.getElementById('candidates').innerHTML='<div class="candidate"><span>Engine thinking…</span><span>…</span></div>';
+ }
+ document.getElementById('undo').onclick=()=>{game.undo();lastMove=null;selected=null;render();analyze();};
+ document.getElementById('reset').onclick=()=>{game.reset();lastMove=null;selected=null;render();analyze();};
+ document.getElementById('flip').onclick=()=>{flipped=!flipped;render();};
+ document.getElementById('analyze').onclick=()=>{mateSearchActive=false;analyze();};
+ document.getElementById('findMate').onclick=findMate;
+ document.getElementById('elo').onchange=analyze;
+ document.getElementById('depth').onchange=analyze;
+ document.getElementById('loadFen').onclick=()=>{const ok=game.load(document.getElementById('fen').value.trim());if(ok){lastMove=null;selected=null;render();analyze();}else alert('That FEN position is not valid.');};
+ render();startEngine();
+})();
+</script>
+</body></html>
