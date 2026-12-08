@@ -100,6 +100,8 @@ class FloatingChessService : Service() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = true
+            settings.allowFileAccessFromFileURLs = true
+            settings.allowUniversalAccessFromFileURLs = true
             settings.javaScriptCanOpenWindowsAutomatically = true
             webViewClient = WebViewClient()
             webChromeClient = WebChromeClient()
