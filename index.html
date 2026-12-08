@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>Chess Cheat — Analysis Board</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/1.4.0/chess.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.13.4/chess.min.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#101216;--panel:#1a1e25;--muted:#9ba5b4;--accent:#64d8a5;--line:#2b323d}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f3f5f7;font:15px system-ui,Arial,sans-serif}
@@ -79,7 +79,7 @@ select{width:100%}.status{border-radius:10px;padding:12px;background:#222a33}.be
    b.innerHTML=(c===0?'<span class="coord">'+(8-r)+'</span>':'')+(r===7?'<span class="coord" style="left:auto;right:4px;top:auto;bottom:2px">'+files[c]+'</span>':'')+(p?glyph[p.color][p.type]:'');
    b.addEventListener('click',()=>tap(sq));board.appendChild(b);
   }
-  document.getElementById('turn').textContent=game.isGameOver()?'Game over':(game.turn()==='w'?'White':'Black')+' to move';
+  document.getElementById('turn').textContent=game.game_over()?'Game over':(game.turn()==='w'?'White':'Black')+' to move';
   document.getElementById('moves').textContent=game.history().length?game.history().map((m,i)=>(i%2===0?Math.floor(i/2)+1+'. ':'')+m).join('  '):'No moves yet.';
   document.getElementById('fen').value=game.fen();
  }
@@ -113,10 +113,10 @@ select{width:100%}.status{border-radius:10px;padding:12px;background:#222a33}.be
   }
  }
  function uciLineToSan(fen,moves){try{const temp=new Chess(fen),out=[];for(const u of moves){if(!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(u))break;const move=temp.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});if(!move)break;out.push(move.san);}return out.length?'Line: '+out.join(' '):'The engine found a mating line.';}catch(e){return 'The engine found a mating line.';}}
- function findMate(){if(!worker||!engineReady){document.getElementById('mateResult').textContent='Engine is still loading.';return;}if(game.isGameOver()){document.getElementById('mateResult').textContent='This game has already ended.';document.getElementById('mateLine').textContent='';return;}const limit=+document.getElementById('mateLimit').value;latestFen=game.fen();mateSearchActive=true;mateSearchFound=false;searchId++;worker.postMessage('stop');worker.postMessage('position fen '+latestFen);worker.postMessage('setoption name UCI_LimitStrength value true');worker.postMessage('setoption name UCI_Elo value '+(+document.getElementById('elo').value));worker.postMessage('setoption name Skill Level value '+Math.max(0,Math.min(20,Math.round((+document.getElementById('elo').value-800)/100))));document.getElementById('mateResult').textContent='Searching for a forced mate…';document.getElementById('mateLine').textContent='Searching up to '+(limit===20?'the engine’s fastest available mate':limit+' move'+(limit===1?'':'s'))+'.';worker.postMessage('go mate '+limit);}
+ function findMate(){if(!worker||!engineReady){document.getElementById('mateResult').textContent='Engine is still loading.';return;}if(game.game_over()){document.getElementById('mateResult').textContent='This game has already ended.';document.getElementById('mateLine').textContent='';return;}const limit=+document.getElementById('mateLimit').value;latestFen=game.fen();mateSearchActive=true;mateSearchFound=false;searchId++;worker.postMessage('stop');worker.postMessage('position fen '+latestFen);worker.postMessage('setoption name UCI_LimitStrength value true');worker.postMessage('setoption name UCI_Elo value '+(+document.getElementById('elo').value));worker.postMessage('setoption name Skill Level value '+Math.max(0,Math.min(20,Math.round((+document.getElementById('elo').value-800)/100))));document.getElementById('mateResult').textContent='Searching for a forced mate…';document.getElementById('mateLine').textContent='Searching up to '+(limit===20?'the engine’s fastest available mate':limit+' move'+(limit===1?'':'s'))+'.';worker.postMessage('go mate '+limit);}
  function analyze(){
   if(!worker||!engineReady){document.getElementById('best').textContent='Loading engine…';return;}
-  if(game.isGameOver()){document.getElementById('best').textContent='Game over';document.getElementById('bestLine').textContent='No legal moves remain.';return;}
+  if(game.game_over()){document.getElementById('best').textContent='Game over';document.getElementById('bestLine').textContent='No legal moves remain.';return;}
   latestFen=game.fen();searchId++;worker.postMessage('stop');worker.postMessage('position fen '+latestFen);
   const elo=+document.getElementById('elo').value;
   worker.postMessage('setoption name UCI_LimitStrength value true');
